@@ -6,6 +6,7 @@ import { startScanner } from '../core/scan.js';
 import { pickLang, translator, LANGS } from '../core/i18n.js';
 import { DEMO_SHOP, DEMO_SECRET } from '../core/demo-shop.js';
 import { esc } from '../core/card.js';
+import { upgradeShop } from '../config.js';
 import { chime } from '../core/effects.js';
 
 const KEY = 'inkloop:station:v1';
@@ -33,7 +34,7 @@ if (h.p) {
 } else if (params.get('shop')) {
   try {
     const owner = JSON.parse(localStorage.getItem('inkloop:owner:v1'));
-    const s = owner.shops[params.get('shop')];
+    const s = upgradeShop(owner.shops[params.get('shop')]);
     if (s && (!st || st.p.i !== s.id)) pair(publicConfig(s), s.secret);
     else if (s) { st.p = publicConfig(s); save(); }
   } catch { /* no owner data in this browser */ }

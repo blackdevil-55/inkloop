@@ -102,6 +102,16 @@ export function defaultPrograms(industryId) {
   };
 }
 
+// A shop saved by an earlier version: add the games, and move untouched default levels to Bronze…Diamond.
+// Changes the shop in place and returns it.
+export function upgradeShop(shop) {
+  if (!shop) return shop;
+  const P = shop.programs || (shop.programs = defaultPrograms(shop.industry));
+  if (!P.games) P.games = { wheel: defaultWheel(shop.industry), bottle: { on: true } };
+  if (P.vip && JSON.stringify(P.vip.levels) === JSON.stringify(VIP_LEVELS_V1)) P.vip.levels = VIP_LEVELS.map((l) => ({ ...l }));
+  return shop;
+}
+
 export const DEFAULT_REWARD_STUDIO = {
   finish: 'gold', effect: 'confetti', finale: 'flip', ticket: 'holo',
   headline: 'You did it, {name}!', message: '{visits} visits. Your {reward} is on us.',

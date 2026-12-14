@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as C from '../assets/js/core/codes.js';
 import * as L from '../assets/js/core/logic.js';
-import { shopFromIndustry, VIP_LEVELS, defaultWheel, BRAND } from '../assets/js/config.js';
+import { shopFromIndustry, VIP_LEVELS, VIP_LEVELS_V1, defaultWheel, upgradeShop, BRAND } from '../assets/js/config.js';
 import { VIP_DEFAULT } from '../assets/js/core/analytics.js';
 import { wheelSVG, oddsHTML } from '../assets/js/core/wheel.js';
 import { translator, DICTS } from '../assets/js/core/i18n.js';
@@ -176,4 +176,24 @@ test('wheel drawing escapes labels and shows every chance', () => {
   const odds = oddsHTML([{ label: 'A', weight: 3 }, { label: 'B', weight: 1 }]);
   assert.match(odds, /75%/);
   assert.match(odds, /25%/);
+});
+
+test('a shop saved by the earlier version gets the games and the five levels', () => {
+  const old = JSON.parse(JSON.stringify({ ...shopFromIndustry('cafe', 'Old Cafe'), id: 'old1' }));
+  delete old.programs.games;
+  old.programs.vip.levels = JSON.parse(JSON.stringify(VIP_LEVELS_V1));
+  upgradeShop(old);
+  assert.equal(old.programs.games.wheel.on, true);
+  assert.equal(old.programs.games.bottle.on, true);
+  assert.deepEqual(old.programs.vip.levels.map((l) => l.name), ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond']);
+  // Levels an owner changed stay as they are.
+  const custom = { ...shopFromIndustry('cafe', 'Mine'), id: 'm1' };
+  custom.programs.vip.levels = [{ name: 'Regular', min: 0, perk: '', color: '#111111' }];
+  upgradeShop(custom);
+  assert.equal(custom.programs.vip.levels[0].name, 'Regular');
+  // The station turns the upgraded shop into a link that carries the wheel.
+  assert.ok(Array.isArray(C.publicConfig(old, { lite: true }).g));
+  const noPrograms = { ...shopFromIndustry('restaurant', 'Very old'), id: 'v0' };
+  delete noPrograms.programs;
+  assert.ok(Array.isArray(C.publicConfig(upgradeShop(noPrograms)).g));
 });

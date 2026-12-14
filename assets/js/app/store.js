@@ -1,7 +1,7 @@
 // Owner app state, kept in this browser. The demo shop's customers are generated
 // fresh from a fixed seed; anything you do on top is saved as an overlay.
 import { newSecret, randomId } from '../core/codes.js';
-import { shopFromIndustry, industry, defaultPrograms, defaultWheel, VIP_LEVELS, VIP_LEVELS_V1 } from '../config.js';
+import { shopFromIndustry, industry, defaultPrograms, upgradeShop } from '../config.js';
 import { DEMO_SHOP, DEMO_SECRET } from '../core/demo-shop.js';
 import { generateDemo, STAFF } from '../core/demo.js';
 import { DAY } from '../core/logic.js';
@@ -38,13 +38,7 @@ function withDefaults(s) {
   };
 }
 
-// Shops saved by an earlier version: add the games, and move untouched default levels to Bronze…Diamond.
-function upgrade(s) {
-  const P = s.programs || (s.programs = defaultPrograms(s.industry));
-  if (!P.games) P.games = { wheel: defaultWheel(s.industry), bottle: { on: true } };
-  if (P.vip && JSON.stringify(P.vip.levels) === JSON.stringify(VIP_LEVELS_V1)) P.vip.levels = VIP_LEVELS.map((l) => ({ ...l }));
-  return s;
-}
+
 
 function seed() {
   const demo = withDefaults({
@@ -63,7 +57,13 @@ function seed() {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.shops && s.shops[s.activeId]) { Object.values(s.shops).forEach(upgrade); return s; }
+    if (s && s.shops && s.shops[s.activeId]) {
+      // Shops saved by an earlier version get the games and the five levels, saved at once so the station sees them too.
+      const before = JSON.stringify(s.shops);
+      Object.values(s.shops).forEach(upgradeShop);
+      if (JSON.stringify(s.shops) !== before) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* storage full or blocked */ } }
+      return s;
+    }
   } catch { /* fresh start */ }
   return seed();
 }
