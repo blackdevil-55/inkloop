@@ -1,11 +1,12 @@
 // Owner app shell: sidebar, shop picker, routes.
 import * as S from './store.js';
-import { INDUSTRIES, CURRENCIES } from '../config.js';
+import { INDUSTRIES, CURRENCIES, BRAND_HTML } from '../config.js';
 import { SYMBOLS } from '../core/stamp.js';
 import { esc, toast, modal, closeModal, chips } from './ui.js';
 import { overview, customers, segments } from './views/grow.js';
 import { campaigns } from './views/campaigns.js';
 import { card, rewards, programs } from './views/design.js';
+import { games } from './views/games.js';
 import { poster } from './views/poster.js';
 import { station, locations, team, settings } from './views/operate.js';
 
@@ -13,7 +14,7 @@ const LOGO = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#F7F
 
 const ROUTES = [
   ['Grow'], ['overview', 'Overview', '◎', overview], ['customers', 'Customers', '☺', customers], ['campaigns', 'Campaigns', '✉', campaigns], ['segments', 'Segments', '⧉', segments],
-  ['Design'], ['card', 'Card & stamp', '▣', card], ['rewards', 'Rewards', '★', rewards], ['programs', 'Programs', '◆', programs], ['poster', 'Poster', '▤', poster],
+  ['Design'], ['card', 'Card & stamp', '▣', card], ['rewards', 'Rewards', '★', rewards], ['programs', 'Programs', '◆', programs], ['games', 'Games', '⚄', games], ['poster', 'Poster', '▤', poster],
   ['Run'], ['station', 'Stamp station', '⌗', station], ['locations', 'Locations', '⌖', locations], ['team', 'Team', '⚑', team], ['settings', 'Settings', '⚙', settings],
 ];
 const VIEWS = Object.fromEntries(ROUTES.filter((r) => r.length > 1).map((r) => [r[0], r]));
@@ -24,7 +25,7 @@ let current = null;
 function shell() {
   root.innerHTML = `<div class="app-shell">
     <nav class="side" aria-label="Main">
-      <a class="side-brand" href="../">${LOGO}<span>Inkloop</span></a>
+      <a class="side-brand" href="../">${LOGO}<span>${BRAND_HTML}</span></a>
       ${ROUTES.map((r) => (r.length === 1 ? `<div class="side-sec">${r[0]}</div>` : `<a class="nav" href="#/${r[0]}" data-route="${r[0]}"><span class="ico" aria-hidden="true">${r[2]}</span>${r[1]}</a>`)).join('')}
       <div class="side-foot">Data stays in this browser.<br><a href="../">Website</a> · <a href="https://github.com/blackdevil-55/inkloop">Code</a></div>
     </nav>
@@ -63,7 +64,7 @@ function route() {
   view.innerHTML = '';
   const fresh = document.createElement('div');
   view.appendChild(fresh);
-  document.title = `${r[1]} · ${S.shop().name} · Inkloop`;
+  document.title = `${r[1]} · ${S.shop().name} · digtialcards.online`;
   current = r[3](fresh) || {};
   topbar();
   window.scrollTo(0, 0);

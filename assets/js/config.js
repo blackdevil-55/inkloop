@@ -1,10 +1,13 @@
-// Inkloop product settings. Prices are placeholders: change them here.
+// digtialcards.online product settings. Prices are placeholders: change them here.
 
 export const BRAND = {
-  name: 'Inkloop',
+  name: 'digtialcards.online',
   tagline: 'Stamp cards that bring people back',
   repo: 'https://github.com/blackdevil-55/inkloop',
 };
+
+// The wordmark: the name with its web ending in the accent colour.
+export const BRAND_HTML = 'digtialcards<span class="tld">.online</span>';
 
 export const CURRENCIES = {
   INR: { symbol: '₹', locale: 'en-IN', label: 'INR · Indian rupee' },
@@ -20,14 +23,14 @@ export const PLANS = [
     id: 'solo', name: 'Solo', blurb: 'Replace the paper card.',
     monthly: { INR: 999, USD: 15, EUR: 15, GBP: 13 },
     features: ['1 location, 2 team logins', 'Up to 300 active customers', 'Card, stamp and signup designer',
-      'Stamp station and team scanner', 'Stamp and reward notifications', 'Halfway bonus', 'Last 30 days of stats'],
+      'Stamp station and team scanner', 'Stamp and reward notifications', 'Halfway bonus', 'Spin-the-wheel prizes and the bottle-spin table game', 'Last 30 days of stats'],
   },
   {
     id: 'growth', name: 'Growth', blurb: 'Regulars on autopilot.', recommended: true,
     monthly: { INR: 1999, USD: 35, EUR: 32, GBP: 28 },
     features: ['Everything in Solo', 'Unlimited customers and logins', 'Win-back autopilot', 'Birthdays and review requests',
       'Bring a friend, double-stamp hours', 'Campaigns with a writer and calendar', 'Results against a control group',
-      'Session passes and VIP levels', 'No Inkloop branding, own domain'],
+      'Session passes and Bronze-to-Diamond membership levels', 'No digtialcards.online branding, own domain'],
   },
   {
     id: 'chain', name: 'Chain', blurb: 'One card across every branch.',
@@ -55,6 +58,49 @@ export const INDUSTRIES = [
   { id: 'pets', name: 'Pet grooming', symbol: 'paw', color: '#2E2A4F', ink: '#7B61D9', stamps: 6, reward: 'Free bath', halfway: 'Free treats', cooldownH: 24, rhythm: 35, receipt: { INR: 1200, USD: 55, EUR: 50, GBP: 45 } },
   { id: 'restaurant', name: 'Restaurant', symbol: 'star', color: '#3A1414', ink: '#E0662B', stamps: 8, reward: 'Free dessert', halfway: 'Free drink', cooldownH: 6, rhythm: 12, receipt: { INR: 700, USD: 28, EUR: 25, GBP: 22 } },
 ];
+
+// Membership levels: customers move up by visits. Owners can rename them and change the perks.
+export const VIP_LEVELS = [
+  { name: 'Bronze', min: 0, perk: '', color: '#B0793F' },
+  { name: 'Silver', min: 10, perk: '5% off every visit', color: '#8E99A8' },
+  { name: 'Gold', min: 25, perk: '10% off every visit', color: '#D4A72C' },
+  { name: 'Platinum', min: 50, perk: '15% off every visit', color: '#6B7A99' },
+  { name: 'Diamond', min: 100, perk: '20% off every visit', color: '#3FA7C9' },
+];
+// What an older version saved as its default levels; such shops get the new five.
+export const VIP_LEVELS_V1 = [
+  { name: 'Bronze', min: 0, perk: '', color: '#B0793F' },
+  { name: 'Silver', min: 10, perk: '5% off every visit', color: '#8E99A8' },
+  { name: 'Gold', min: 25, perk: '10% off every visit', color: '#D4A72C' },
+];
+export const METAL_NAMES = ['Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond'];
+export const METAL_COLORS = ['#B0793F', '#8E99A8', '#D4A72C', '#6B7A99', '#3FA7C9'];
+
+// Spin the wheel: one spin per stamped visit. Slice sizes on the wheel equal their chances.
+export const WHEEL_VALID_HOURS = [3, 24, 168, 336, 720];
+export const WHEEL_MAX_SLICES = 8;
+export function defaultWheel(industryId) {
+  const t = industry(industryId);
+  return {
+    on: true, valid: 168,
+    slices: [
+      { label: '5% off', weight: 40 },
+      { label: '10% off', weight: 30 },
+      { label: '15% off', weight: 15 },
+      { label: t.halfway, weight: 10 },
+      { label: '20% off', weight: 5 },
+    ],
+  };
+}
+
+export function defaultPrograms(industryId) {
+  return {
+    vip: { on: true, levels: VIP_LEVELS.map((l) => ({ ...l })) },
+    pass: { on: false, size: 10, price: 0, name: '10-visit pass' },
+    streak: { on: false, weeks: 3, bonus: 1 },
+    games: { wheel: defaultWheel(industryId), bottle: { on: true } },
+  };
+}
 
 export const DEFAULT_REWARD_STUDIO = {
   finish: 'gold', effect: 'confetti', finale: 'flip', ticket: 'holo',
@@ -84,6 +130,7 @@ export function shopFromIndustry(id, name) {
     },
     branding: true,
     studio: { ...DEFAULT_REWARD_STUDIO },
+    programs: defaultPrograms(t.id),
   };
 }
 

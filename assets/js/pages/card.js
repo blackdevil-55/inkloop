@@ -1,12 +1,14 @@
-// Customer card page: join, collect stamps, halfway gift, reward, backup.
-import { parseHash, unpackJSON, packJSON, shopFromPublic, parseToken, packRedeem, siteBase } from '../core/codes.js';
-import { acceptToken, cardStamps, nextCard, fillPlaceholders } from '../core/logic.js';
+// Customer card page: join, collect stamps, membership level, spin the wheel, halfway gift, reward, backup.
+import { parseHash, unpackJSON, packJSON, shopFromPublic, parseToken, packRedeem, siteBase, packSpin, spinSeed, newCardId } from '../core/codes.js';
+import { acceptToken, cardStamps, nextCard, fillPlaceholders, visitsOf, vipLevel, nextVip, pickWeighted, wheelTurn, wheelHash, prizeUntil } from '../core/logic.js';
 import { walletCardHTML, signupHTML, esc } from '../core/card.js';
 import { qrSVG } from '../core/qr.js';
 import { playEffect, chime, vibrate } from '../core/effects.js';
 import { startScanner } from '../core/scan.js';
 import { pickLang, translator, LANGS } from '../core/i18n.js';
 import { duration } from '../core/format.js';
+import { wheelSVG, wheelPointerSVG, oddsHTML } from '../core/wheel.js';
+import { BRAND_HTML, METAL_NAMES } from '../config.js';
 
 const STORE = 'inkloop:cards:v1';
 const LOGO = '<svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="21" fill="#F7F2E8" stroke="#1B2540" stroke-width="2.8"/><circle cx="24" cy="24" r="16.4" fill="none" stroke="#1B2540" stroke-width="1.3" stroke-dasharray="2.4 2.2"/><path d="M28.6 16.1A9.1 9.1 0 1 1 18.9 16.6" fill="none" stroke="#E2552F" stroke-width="3.6" stroke-linecap="round"/><path d="M21.9 14.2 L19.6 20.2 L15.6 15.4 Z" fill="#E2552F"/></svg>';
@@ -51,18 +53,35 @@ function mirror(id) {
   if (embedded || !cards[id]) return;
   history.replaceState(null, '', `${location.pathname}#c=${packJSON({ p: cards[id].p, k: compact(cards[id]) })}`);
 }
-const compact = (c) => ({ pr: c.profile, no: c.cardNo, tk: c.tokens.map((x) => [x.raw, x.at]), ls: c.lastSelfAt, hc: c.halfwayClaimed ? 1 : 0, sp: (c.spent || []).slice(-60), rw: c.rewards || 0, j: c.joinedAt, h: (c.history || []).slice(-20) });
+const compact = (c) => ({
+  pr: c.profile, no: c.cardNo, tk: c.tokens.map((x) => [x.raw, x.at]), ls: c.lastSelfAt, hc: c.halfwayClaimed ? 1 : 0, sp: (c.spent || []).slice(-60), rw: c.rewards || 0, j: c.joinedAt, h: (c.history || []).slice(-20),
+  vc: visitsOf(c), ci: c.cid, so: c.spin ? [c.spin.raw, c.spin.at] : 0, sn: (c.spun || []).slice(-30),
+  pz: (c.prizes || []).map((z) => [z.raw, z.idx, z.hash, z.label, z.until, z.at]),
+});
 function expand(p, k) {
   return {
     p, profile: k.pr || {}, cardNo: k.no || 1, lastSelfAt: k.ls || null, halfwayClaimed: !!k.hc, spent: k.sp || [], rewards: k.rw || 0, joinedAt: k.j || Date.now(), history: k.h || [],
     tokens: (k.tk || []).map(([raw, at]) => ({ ...parseToken(raw), at })).filter((x) => x.mac),
+    ...(Number.isFinite(k.vc) ? { visits: k.vc } : {}), ...(k.ci ? { cid: k.ci } : {}),
+    spin: k.so ? { raw: k.so[0], at: k.so[1] } : null, spun: k.sn || [],
+    prizes: (k.pz || []).map(([raw, idx, hash, label, until, at]) => ({ raw, idx, hash, label, until, at })),
   };
 }
 function merge(a, b) {
   if (!a) return b;
-  if ((b.cardNo || 1) > (a.cardNo || 1)) return { ...b, p: a.p };
+  const games = mergeGames(a, b);
+  if ((b.cardNo || 1) > (a.cardNo || 1)) return { ...b, p: a.p, ...games };
   const macs = new Set(a.tokens.map((x) => x.mac));
-  return { ...a, tokens: [...a.tokens, ...b.tokens.filter((x) => !macs.has(x.mac) && !(a.spent || []).includes(x.mac))], halfwayClaimed: a.halfwayClaimed || b.halfwayClaimed, lastSelfAt: Math.max(a.lastSelfAt || 0, b.lastSelfAt || 0) || null };
+  return { ...a, tokens: [...a.tokens, ...b.tokens.filter((x) => !macs.has(x.mac) && !(a.spent || []).includes(x.mac))], halfwayClaimed: a.halfwayClaimed || b.halfwayClaimed, lastSelfAt: Math.max(a.lastSelfAt || 0, b.lastSelfAt || 0) || null, ...games };
+}
+// Visits, card id, spins and prizes from two copies of the same card. A spin that was used stays used.
+function mergeGames(a, b) {
+  const spun = [...new Set([...(a.spun || []), ...(b.spun || [])])].slice(-30);
+  const prizes = [...(a.prizes || [])];
+  for (const z of b.prizes || []) if (!prizes.some((y) => y.raw === z.raw)) prizes.push(z);
+  const used = (o) => !o || spun.includes(o.raw) || prizes.some((z) => z.raw === o.raw);
+  const spin = [a.spin, b.spin].filter((o) => !used(o)).sort((x, y) => y.at - x.at)[0] || null;
+  return { visits: Math.max(visitsOf(a), visitsOf(b)), cid: a.cid || b.cid, spun, prizes, spin };
 }
 
 function langSelect() {
@@ -70,7 +89,7 @@ function langSelect() {
 }
 function top(back = false) {
   const many = Object.keys(cards).length > 1;
-  return `<div class="cp-top">${back && many ? `<button class="btn btn-ghost btn-sm" data-list>← ${t('yourCards')}</button>` : `<a class="cp-brand" href="../">${LOGO}<span>Inkloop</span></a>`}${langSelect()}</div>`;
+  return `<div class="cp-top">${back && many ? `<button class="btn btn-ghost btn-sm" data-list>← ${t('yourCards')}</button>` : `<a class="cp-brand" href="../">${LOGO}<span>${BRAND_HTML}</span></a>`}${langSelect()}</div>`;
 }
 
 function renderList() {
@@ -80,29 +99,61 @@ function renderList() {
   app.innerHTML = top() + (ids.length ? `<h2>${t('yourCards')}</h2><div class="cp-list">${ids.map((id) => {
     const c = cfgOf(id);
     return `<button data-open="${esc(id)}"><span class="dot" style="background:${esc(c.color)}">${esc(c.initials || '')}</span><span><b>${esc(c.name)}</b><br><span class="small muted">${cardStamps(cards[id], c)}/${c.stamps} · ${esc(c.reward)}</span></span></button>`;
-  }).join('')}</div>` : `<div class="cp-empty"><h2>${t('yourCards')}</h2><p class="muted">${t('noCards')}</p><a class="btn btn-ghost" href="../">Inkloop</a></div>`);
+  }).join('')}</div>` : `<div class="cp-empty"><h2>${t('yourCards')}</h2><p class="muted">${t('noCards')}</p><div class="row" style="justify-content:center"><a class="btn btn-ghost" href="../">${BRAND_HTML}</a><a class="btn btn-ghost" href="../games/">🍾 ${t('bottleTitle')}</a></div></div>`);
+}
+
+const when = (ms) => new Date(ms).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' });
+const levelName = (l) => (METAL_NAMES.includes(l.name) ? t('lv_' + l.name) : l.name);
+
+// Membership level from the visits on this card: { level, next, visits, pct } or null when the shop has none.
+function membership(card, cfg) {
+  if (!cfg.vip || !cfg.vip.on || !cfg.vip.levels.length) return null;
+  const visits = visitsOf(card);
+  const level = vipLevel(visits, cfg.vip.levels) || cfg.vip.levels[0];
+  const next = nextVip(visits, cfg.vip.levels);
+  const pct = next ? Math.max(4, Math.min(100, ((visits - level.min) / Math.max(1, next.min - level.min)) * 100)) : 100;
+  return { level, next, visits, pct };
+}
+
+// Drop prizes and spin offers that ran out; true if something changed.
+function tidy(card, cfg, now = Date.now()) {
+  const before = JSON.stringify([card.prizes || [], card.spin || null]);
+  card.prizes = (card.prizes || []).filter((z) => z.until >= now);
+  if (card.spin) {
+    const tok = parseToken(card.spin.raw);
+    if (!cfg.games.wheel.on || !tok || prizeUntil(tok.w, cfg.games.wheel.valid) < now || (card.spun || []).includes(card.spin.raw)) card.spin = null;
+  }
+  return JSON.stringify([card.prizes, card.spin]) !== before;
 }
 
 async function renderCard(id, { pop = -1, finale = false } = {}) {
   current = id;
   const card = cards[id];
   const cfg = cfgOf(id);
+  if (tidy(card, cfg)) { save(); mirror(id); }
   const stamps = cardStamps(card, cfg);
   const full = stamps >= cfg.stamps;
   const halfwayDue = cfg.halfway.on && stamps >= cfg.halfway.at && !full && !card.halfwayClaimed;
   const mode = full ? 'R' : halfwayDue ? 'H' : 'C';
   const qr = await qrSVG('IL2:' + packRedeem(card, mode), { ecc: 'L', margin: 1 });
-  const visits = (card.history || []).filter((h) => h.kind !== 'welcome').length;
+  const visits = visitsOf(card);
   const vars = { name: card.profile.name || '', visits: visits || stamps, reward: cfg.reward };
   const studio = cfg.studio;
+  const ms = membership(card, cfg);
+  const level = ms ? { label: t('member', { level: levelName(ms.level) }), color: ms.level.color } : null;
+  const prizes = card.prizes || [];
   app.innerHTML = `${top(true)}
-    <div class="cp-card"><div id="wc">${walletCardHTML(cfg, { stamps, member: card.profile.name, qr, pop, finish: full ? studio.finish : null, edition: full ? 'Reward edition' : '', visits })}</div></div>
+    <div class="cp-card"><div id="wc">${walletCardHTML(cfg, { stamps, member: card.profile.name, qr, pop, finish: full ? studio.finish : null, edition: full ? t('rewardEdition') : '', visits, level, labels: { stamps: t('stamps'), reward: t('reward'), toGo: t('toGoLbl'), ready: t('readyLbl'), halfway: t('halfwayLbl', { n: cfg.halfway.at }), visits: visits ? t('visitsN', { n: visits }) : '' } })}</div></div>
     <div class="cp-status" aria-live="polite">${full ? t('ready', { reward: esc(cfg.reward) }) : t('toGo', { n: cfg.stamps - stamps, reward: esc(cfg.reward) })}</div>
+    ${ms ? `<div class="cp-level" style="--lv:${esc(ms.level.color || '#D4A72C')}"><div class="cp-level-gem" aria-hidden="true">◆</div><div class="cp-level-text"><b>${esc(t('member', { level: levelName(ms.level) }))}</b><span class="small">${ms.next ? esc(t('nextLevel', { n: ms.next.min - ms.visits, level: levelName(ms.next) })) : esc(t('topLevel'))}</span>${ms.level.perk ? `<span class="small">${esc(t('perk', { perk: ms.level.perk }))}</span>` : ''}</div><div class="cp-level-bar" aria-hidden="true"><span style="width:${ms.pct.toFixed(0)}%"></span></div></div>` : ''}
+    ${card.spin ? `<div class="cp-banner spin"><h3>🎡 ${t('spinEarned')}</h3><p class="small" style="margin:0">${t('spinHint')}</p><button class="btn btn-accent" data-spin>${t('spinNow')}</button></div>` : ''}
+    ${prizes.length ? `<div class="cp-prizes"><b>🎁 ${t('yourPrizes')}</b>${prizes.map((z, i) => `<div class="cp-prize"><span><b>${esc(z.label)}</b><br><span class="small muted">${esc(t('validUntil', { date: when(z.until) }))}</span></span><button class="btn btn-primary btn-sm" data-prize="${i}">${t('showPrize')}</button></div>`).join('')}</div>` : ''}
     ${halfwayDue ? `<div class="cp-banner halfway"><h3>${t('halfway', { gift: esc(cfg.halfway.gift) })}</h3><p class="small" style="margin:0">${t('halfwayShow', { gift: esc(cfg.halfway.gift) })}</p><button class="btn btn-primary" data-halfway>${t('received')}</button></div>` : ''}
     ${full ? `<div class="cp-banner reward"><h3>${esc(fillPlaceholders(studio.headline || t('ready', { reward: cfg.reward }), vars))}</h3><p style="margin:0;opacity:.85">${esc(fillPlaceholders(studio.message || '', vars))}</p>
       <div class="swipe" data-swipe><div class="swipe-label">${t('swipe')} →</div><div class="swipe-knob" role="button" tabindex="0" aria-label="${t('swipe')}">→</div></div></div>` : ''}
     <div class="cp-actions">
       ${full ? '' : `<button class="btn btn-accent btn-block" data-scan>📷 ${t('scan')}</button>`}
+      ${cfg.games.bottle.on ? `<a class="btn btn-ghost btn-block" href="../games/#n=${encodeURIComponent(cfg.name)}&c=${encodeURIComponent(cfg.color || '')}">🍾 ${t('tableGame')}: ${t('bottleTitle')}</a>` : ''}
       <div class="row"><button class="btn btn-ghost btn-sm" data-home>${t('addHome')}</button><button class="btn btn-ghost btn-sm" data-backup>${t('backup')}</button></div>
     </div>
     ${(card.history || []).length ? `<div class="cp-history"><b>${t('stamps')}</b><ul>${card.history.slice(-6).reverse().map((h) => `<li><span>${h.kind === 'welcome' ? '🎁' : h.kind === 'team' ? '👋' : '✓'} +${h.n}</span><span class="muted">${new Date(h.at).toLocaleString(lang, { dateStyle: 'medium', timeStyle: 'short' })}</span></li>`).join('')}</ul></div>` : ''}`;
@@ -134,6 +185,7 @@ function applyToken(id, raw) {
     return;
   }
   cards[id] = r.card;
+  if (cfg.games.wheel.on && cfg.games.wheel.slices.some((x) => x.weight > 0)) cards[id].spin = { raw, at: Date.now() };
   save();
   mirror(id);
   vibrate();
@@ -243,6 +295,80 @@ function openTicket() {
   };
 }
 
+// Spin the wheel: the slice comes from the stamp's code and this card's id, so it can't be re-rolled,
+// and the station can work it out again when the team checks the prize.
+function openWheel() {
+  const id = current;
+  const cfg = cfgOf(id);
+  const card = cards[id];
+  const offer = card.spin;
+  if (!offer) return;
+  const wheel = cfg.games.wheel;
+  const weights = wheel.slices.map((x) => x.weight);
+  const m = modal(t('spinNow'), `<div class="wheel-stage"><div class="wheel-rot" data-rot>${wheelSVG(wheel.slices, { title: t('spinNow') })}</div>${wheelPointerSVG}</div>
+    <div data-after><p class="small muted" style="margin:.2rem 0 .4rem;text-align:center">${t('odds')}</p>${oddsHTML(wheel.slices)}<button class="btn btn-accent btn-block" data-go style="margin-top:.8rem">🎡 ${t('spin')}</button></div>`);
+  const go = m.querySelector('[data-go]');
+  go.onclick = async () => {
+    go.disabled = true;
+    const tok = parseToken(offer.raw);
+    if (!tok) { toast(t('invalid')); closeModal(); return; }
+    if (!card.cid) card.cid = newCardId();
+    const [r1, r2] = await spinSeed(offer.raw, card.cid);
+    const idx = pickWeighted(r1, weights);
+    if (idx < 0) { toast(t('invalid')); closeModal(); return; }
+    const prize = { raw: offer.raw, idx, hash: wheelHash(wheel.slices), label: wheel.slices[idx].label, until: prizeUntil(tok.w, wheel.valid), at: Date.now() };
+    // Saved before the wheel turns, so closing the page mid-spin can't give a second spin.
+    card.spin = null;
+    card.spun = [...(card.spun || []), offer.raw].slice(-30);
+    card.prizes = [...(card.prizes || []).filter((z) => z.raw !== offer.raw), prize];
+    save();
+    mirror(id);
+    // Closing the sheet at any point shows the card with the new prize.
+    m.addEventListener('click', () => { if (!document.body.contains(m)) renderCard(id); });
+    const rot = m.querySelector('[data-rot]');
+    const quick = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const ms = quick ? 900 : 4800;
+    rot.style.transition = `transform ${ms}ms cubic-bezier(.12,.66,.1,1)`;
+    requestAnimationFrame(() => { rot.style.transform = `rotate(${wheelTurn(weights, idx, r2).toFixed(2)}deg)`; });
+    setTimeout(() => {
+      if (!document.body.contains(m)) return;
+      const after = m.querySelector('[data-after]');
+      after.innerHTML = `<div class="wheel-won"><h3>🎉 ${esc(t('won', { prize: prize.label }))}</h3><p class="small muted" style="margin:.2rem 0 .9rem">${esc(t('validUntil', { date: when(prize.until) }))}</p><button class="btn btn-primary btn-block" data-show>${t('showPrize')}</button></div>`;
+      after.querySelector('[data-show]').onclick = () => { const i = (cards[id].prizes || []).findIndex((z) => z.raw === prize.raw); renderCard(id); if (i >= 0) openPrize(i); };
+      playEffect('confetti', { intensity: 'normal', ink: cfg.ink });
+      if (cfg.studio.sound) chime();
+      vibrate([40, 60, 40, 60, 120]);
+    }, ms + 120);
+  };
+}
+
+// The prize ticket the team checks: a moving pattern, the time, and a code the station verifies.
+function openPrize(i) {
+  const id = current;
+  const cfg = cfgOf(id);
+  const card = cards[id];
+  const z = (card.prizes || [])[i];
+  if (!z || !card.cid) return;
+  const style = cfg.studio.ticket || 'holo';
+  const m = modal(z.label, `<div class="ticket t-${esc(style)}"><div><div class="small" style="font-weight:700;opacity:.9">${esc(cfg.name)} · 🎡</div><div style="font-family:var(--font-display);font-size:1.9rem;font-weight:700;margin:.2rem 0">${esc(z.label)}</div><div class="ticket-clock" data-clock></div><div class="small" style="opacity:.9;margin-top:.3rem">✓ ${esc(card.profile.name || '')} · ${esc(t('validUntil', { date: when(z.until) }))}</div></div></div>
+    <p class="small muted" style="margin:.8rem 0">${t('prizeShow')}</p><div data-qr style="max-width:200px;margin:0 auto 1rem"></div>
+    <div class="row" style="flex-wrap:nowrap"><button class="btn btn-ghost" style="flex:1" data-close>${t('close')}</button><button class="btn btn-primary" style="flex:1" data-used>${t('usedIt')}</button></div>`);
+  qrSVG('IL2:' + packSpin({ raw: z.raw, cid: card.cid, idx: z.idx, hash: z.hash }), { ecc: 'L' }).then((svg) => { const q = m.querySelector('[data-qr]'); if (q) q.innerHTML = svg; });
+  const clock = m.querySelector('[data-clock]');
+  const tick = () => { if (!document.body.contains(clock)) return clearInterval(iv); clock.textContent = new Date().toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit', second: '2-digit' }); };
+  const iv = setInterval(tick, 250);
+  tick();
+  const used = m.querySelector('[data-used]');
+  used.onclick = () => {
+    if (!used.classList.contains('confirm')) { used.classList.add('confirm'); used.textContent = `${t('usedIt')} ✓?`; setTimeout(() => { used.classList.remove('confirm'); used.textContent = t('usedIt'); }, 4000); return; }
+    cards[id].prizes = (cards[id].prizes || []).filter((y) => y.raw !== z.raw);
+    save();
+    mirror(id);
+    closeModal();
+    renderCard(id);
+  };
+}
+
 function bindSwipe(el) {
   const knob = el.querySelector('.swipe-knob');
   let startX = 0;
@@ -271,6 +397,8 @@ app.addEventListener('click', (e) => {
   else if (b.hasAttribute('data-backup')) openBackup();
   else if (b.hasAttribute('data-home')) openHome();
   else if (b.hasAttribute('data-halfway')) { cards[current].halfwayClaimed = true; save(); mirror(current); renderCard(current); }
+  else if (b.hasAttribute('data-spin')) openWheel();
+  else if (b.dataset.prize !== undefined) openPrize(Number(b.dataset.prize));
 });
 app.addEventListener('change', (e) => {
   if (e.target.matches('[data-lang]')) {

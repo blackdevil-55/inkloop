@@ -1,5 +1,6 @@
 // Wallet-style card and signup page, rendered from a shop config.
 import { stampSVG, gridCols } from './stamp.js';
+import { BRAND_HTML } from '../config.js';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -34,7 +35,9 @@ export function stampGridHTML(cfg, stamps, { pop = -1, onDark = true } = {}) {
   return html + '</div>';
 }
 
-// opts: stamps, member, finish ('gold'|'holo'|'metal'|'brand'|'own'|null), ownColor, qr (svg), pop, edition, visits
+// opts: stamps, member, finish ('gold'|'holo'|'metal'|'brand'|'own'|null), ownColor, qr (svg), pop, edition, visits,
+// level ({ label, color }: the membership level badge),
+// labels ({ stamps, reward, toGo, ready, halfway, visits }: the card's words in the customer's language)
 export function walletCardHTML(cfg, opts = {}) {
   const stamps = Math.min(cfg.stamps, opts.stamps ?? 0);
   const bg = opts.finish === 'own' && opts.ownColor ? opts.ownColor : cfg.color || '#1B2540';
@@ -45,18 +48,21 @@ export function walletCardHTML(cfg, opts = {}) {
   const banner = cfg.banner ? ` has-banner" style="background-image:url('${esc(cfg.banner)}')` : '';
   const toGo = cfg.stamps - stamps;
   const half = cfg.halfway && cfg.halfway.on;
+  const L = { stamps: 'Stamps', reward: 'Reward', toGo: 'To go', ready: 'Ready', halfway: `Halfway gift · stamp ${cfg.halfway && cfg.halfway.at}`,
+    visits: opts.visits ? `${opts.visits} visit${opts.visits === 1 ? '' : 's'}` : '', ...(opts.labels || {}) };
+  const lv = opts.level && opts.level.label ? `<span class="wcard-level" style="--lv:${esc(opts.level.color || '#D4A72C')}">◆ ${esc(opts.level.label)}</span>` : '';
   return `<div class="wcard ${finishCls}" style="${style}">
     <div class="wcard-head">${logoHTML(cfg)}<div class="wcard-name">${esc(cfg.name)}</div>
-      <div class="wcard-count"><small>Stamps</small><b>${stamps}/${cfg.stamps}</b></div></div>
+      <div class="wcard-count"><small>${esc(L.stamps)}</small><b>${stamps}/${cfg.stamps}</b></div></div>
     <div class="wcard-strip${banner}">${stampGridHTML(cfg, stamps, { pop: opts.pop ?? -1, onDark: cfg.banner ? true : onDark })}</div>
     <div class="wcard-fields">
-      <div><small>Reward</small>${esc(cfg.reward)}</div>
-      <div style="text-align:right"><small>${toGo > 0 ? 'To go' : 'Ready'}</small>${toGo > 0 ? toGo : '✓'}</div>
-      ${half ? `<div style="grid-column:1/-1"><small>Halfway gift · stamp ${cfg.halfway.at}</small>${esc(cfg.halfway.gift)}</div>` : ''}
+      <div><small>${esc(L.reward)}</small>${esc(cfg.reward)}</div>
+      <div style="text-align:right"><small>${esc(toGo > 0 ? L.toGo : L.ready)}</small>${toGo > 0 ? toGo : '✓'}</div>
+      ${half ? `<div style="grid-column:1/-1"><small>${esc(L.halfway)}</small>${esc(cfg.halfway.gift)}</div>` : ''}
     </div>
     ${opts.edition ? `<div class="wcard-edition">✦ ${esc(opts.edition)} ✦</div>` : ''}
     ${opts.qr ? `<div class="wcard-foot"><div class="wcard-qr">${opts.qr}</div></div>` : '<div style="height:.6rem"></div>'}
-    ${opts.member ? `<div class="wcard-member">${esc(opts.member)}${opts.visits ? ` · ${opts.visits} visits` : ''}</div>` : ''}
+    ${opts.member || lv ? `<div class="wcard-member">${opts.member ? `${esc(opts.member)}${L.visits ? ` · ${esc(L.visits)}` : ''}` : ''}${lv}</div>` : ''}
   </div>`;
 }
 
@@ -88,7 +94,7 @@ export function signupHTML(cfg, t, { preview = false } = {}) {
         <button class="btn btn-primary btn-block" type="submit" ${preview ? 'tabindex="-1"' : ''}>${t('joinCta')}</button>
       </form>
       ${info.length ? `<dl class="signup-info">${info.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : ''}
-      ${cfg.branding !== false ? `<div class="signup-powered">${t('poweredBy', { brand: '<b>Inkloop</b>' })}</div>` : ''}
+      ${cfg.branding !== false ? `<div class="signup-powered">${t('poweredBy', { brand: `<b>${BRAND_HTML}</b>` })}</div>` : ''}
     </div>
   </div>`;
 }

@@ -1,6 +1,6 @@
 // Card & stamp designer, reward studio, programs.
 import * as S from '../store.js';
-import { INDUSTRIES, industry, initialsOf } from '../../config.js';
+import { INDUSTRIES, industry, initialsOf, METAL_NAMES, METAL_COLORS } from '../../config.js';
 import { SYMBOLS, SYMBOL_NAMES } from '../../core/stamp.js';
 import { walletCardHTML, signupHTML } from '../../core/card.js';
 import { translator } from '../../core/i18n.js';
@@ -65,7 +65,7 @@ export function card(el) {
       ${field('Opening hours', `<input class="input" data-k="page.hours" value="${esc(s.page.hours)}" placeholder="Mon–Sat 9–19">`)}
       ${field('Address', `<input class="input" data-k="page.address" value="${esc(s.page.address)}">`)}
       ${field('Instagram', `<input class="input" data-k="page.instagram" value="${esc(s.page.instagram)}" placeholder="@yourshop">`)}
-      <div class="row" style="justify-content:space-between"><span class="small">Show “powered by Inkloop”</span>${toggle('branding', s.branding)}</div>
+      <div class="row" style="justify-content:space-between"><span class="small">Show “powered by digtialcards.online”</span>${toggle('branding', s.branding)}</div>
       <p class="tiny muted">Hiding the branding and using your own domain are part of the Growth plan.</p>`;
   }
 
@@ -197,8 +197,8 @@ export function programs(el) {
       <div class="box"><h2>How stamps are earned</h2>
         ${chips('pv', { visit: 'One per visit', item: 'One per item', spend: 'By amount spent' }, s.perVisit.mode)}
         ${s.perVisit.mode === 'spend' ? field(`One stamp per (${esc(s.currency)})`, `<input class="input" type="number" min="1" data-pv-amount value="${s.perVisit.amount || 100}">`) : ''}
-        <p class="small muted" style="margin-top:.6rem">${s.perVisit.mode === 'spend' ? 'The team types the bill amount at the station; Inkloop works out the stamps.' : s.perVisit.mode === 'item' ? 'The team gives +2, +3 at the station for several items.' : 'One stamp per visit, with the cooldown you set in Settings.'}</p>
-        <h2 style="margin-top:1.2rem">VIP levels</h2><p class="small muted">Customers move up by visits. The perk shows on the station while stamping.</p>
+        <p class="small muted" style="margin-top:.6rem">${s.perVisit.mode === 'spend' ? 'The team types the bill amount at the station; digtialcards.online works out the stamps.' : s.perVisit.mode === 'item' ? 'The team gives +2, +3 at the station for several items.' : 'One stamp per visit, with the cooldown you set in Settings.'}</p>
+        <h2 style="margin-top:1.2rem">Membership levels</h2><p class="small muted">Bronze, Silver, Gold, Platinum, Diamond. Customers move up by visits; each card shows its level, the next one and the perk. Type a name, the visits it needs and the perk.</p>
         ${P.vip.levels.map((l, i) => `<div class="grid-2" style="grid-template-columns:1fr 80px 1.4fr auto;align-items:center;margin-bottom:.4rem"><input class="input" data-vip="${i}.name" value="${esc(l.name)}"><input class="input" type="number" min="0" data-vip="${i}.min" value="${l.min}" title="Visits"><input class="input" data-vip="${i}.perk" value="${esc(l.perk)}" placeholder="Perk"><span class="badge">${dist[i]}</span></div>`).join('')}
         <div class="row">${P.vip.levels.length < 5 ? '<button class="btn btn-ghost btn-sm" data-addvip>+ Level</button>' : ''}${P.vip.levels.length > 1 ? '<button class="btn btn-ghost btn-sm" data-delvip>Remove last</button>' : ''}</div>
       </div>
@@ -226,7 +226,7 @@ export function programs(el) {
     if (t2.matches('[data-pv-amount]')) S.updateShop({ perVisit: { mode: 'spend', amount: Number(t2.value) } }, true);
   });
   el.addEventListener('click', (e) => {
-    if (e.target.closest('[data-addvip]')) { setP((P) => { const last = P.vip.levels[P.vip.levels.length - 1]; P.vip.levels.push({ name: 'Platinum', min: last.min + 20, perk: '', color: '#6B7A99' }); }); draw(); }
+    if (e.target.closest('[data-addvip]')) { setP((P) => { const last = P.vip.levels[P.vip.levels.length - 1]; const i = Math.min(P.vip.levels.length, METAL_NAMES.length - 1); P.vip.levels.push({ name: METAL_NAMES.find((n) => !P.vip.levels.some((l) => l.name === n)) || `Level ${P.vip.levels.length + 1}`, min: (last ? last.min : 0) + 25, perk: '', color: METAL_COLORS[i] }); }); draw(); }
     if (e.target.closest('[data-delvip]')) { setP((P) => { P.vip.levels.pop(); }); draw(); }
   });
   draw();

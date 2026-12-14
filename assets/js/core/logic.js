@@ -1,4 +1,4 @@
-// Inkloop rules. Pure functions, no DOM, no network. See SPEC.md sections 3 and 4.
+// digtialcards.online rules. Pure functions, no DOM, no network. See SPEC.md sections 3 and 4.
 
 export const HOUR = 3600000;
 export const DAY = 24 * HOUR;
@@ -78,9 +78,16 @@ export function acceptToken(card, tok, now, cfg) {
     tokens: [...card.tokens, { raw: tok.raw, mac: tok.mac, w: tok.w, n: tok.n, team: tok.team, loc: tok.loc, at: now }],
     lastSelfAt: tok.team ? card.lastSelfAt : now,
     history: [...(card.history || []), { at: now, n: tok.n, kind: tok.team ? 'team' : 'station' }],
+    visits: visitsOf(card) + 1,
   };
   const after = cardStamps(next, cfg);
   return { ok: true, card: next, added: after - before, events: stampEvents(before, after, cfg) };
+}
+
+// Visits on a card, across full cards. Older cards count their stamp history.
+export function visitsOf(card) {
+  if (Number.isFinite(card.visits)) return card.visits;
+  return (card.history || []).filter((h) => h.kind !== 'welcome').length;
 }
 
 // After redemption the next card starts with the thank-you stamps.
@@ -262,4 +269,77 @@ export function evaluateSegment(c, seg, now, cfg) {
   if (!rules.length) return true;
   const r = rules.map((rule) => testRule(c, rule, now, cfg));
   return seg.mode === 'any' ? r.some(Boolean) : r.every(Boolean);
+}
+
+// ---- Games ----------------------------------------------------------------
+
+// Index picked by r in [0, 1) with chances proportional to the weights; -1 if none is positive.
+export function pickWeighted(r, weights) {
+  const ws = weights.map((w) => (Number(w) > 0 ? Number(w) : 0));
+  const total = ws.reduce((a, w) => a + w, 0);
+  if (!(total > 0)) return -1;
+  let x = Math.min(Math.max(r, 0), 0.999999999) * total;
+  for (let i = 0; i < ws.length; i++) {
+    if (x < ws[i]) return i;
+    x -= ws[i];
+  }
+  for (let i = ws.length - 1; i >= 0; i--) if (ws[i] > 0) return i;
+  return -1;
+}
+
+// Whole-number percentages that add up to 100 (largest remainder), for the odds shown to customers.
+export function percents(weights) {
+  const ws = weights.map((w) => (Number(w) > 0 ? Number(w) : 0));
+  const total = ws.reduce((a, w) => a + w, 0);
+  if (!(total > 0)) return ws.map(() => 0);
+  const raw = ws.map((w) => (w * 100) / total);
+  const out = raw.map(Math.floor);
+  let left = 100 - out.reduce((a, v) => a + v, 0);
+  const order = raw.map((v, i) => [v - Math.floor(v), i]).sort((a, b) => b[0] - a[0]);
+  for (const [, i] of order) { if (left <= 0) break; if (ws[i] > 0) { out[i]++; left--; } }
+  return out;
+}
+
+// Slices of a wheel as [start, end) angles in degrees, clockwise from the top.
+export function wheelArcs(weights) {
+  const ws = weights.map((w) => (Number(w) > 0 ? Number(w) : 0));
+  const total = ws.reduce((a, w) => a + w, 0) || 1;
+  let a = 0;
+  return ws.map((w) => { const s = a; a += (w / total) * 360; return [s, a]; });
+}
+
+// Clockwise turn that brings a point inside slice `index` under the pointer at the top.
+// r2 in [0, 1) places it between 20% and 80% of the slice, never on an edge.
+export function wheelTurn(weights, index, r2, turns = 6) {
+  const [s, e] = wheelArcs(weights)[index];
+  const at = s + (0.2 + 0.6 * Math.min(Math.max(r2, 0), 0.999999)) * (e - s);
+  return turns * 360 + (360 - at) % 360;
+}
+
+// A 16-bit fingerprint of the wheel, so the station can tell when a prize came from an older wheel.
+export function wheelHash(slices) {
+  return hash32(JSON.stringify(slices.map((x) => [String(x.label), Number(x.weight)]))) & 0xffff;
+}
+
+// When a prize won with a stamp from code window `w` stops being valid.
+export const prizeUntil = (w, validHours) => w * CODE_WINDOW_MS + validHours * HOUR;
+
+// Station side: is a prize from window `w` still valid at `now`?
+export function prizeStatus(w, now, validHours) {
+  if (w - windowOf(now) > FRESH_WINDOWS) return 'future';
+  return now <= prizeUntil(w, validHours) ? 'ok' : 'expired';
+}
+
+// Bottle spin: who the bottle points at, with the same chance for everyone.
+export function bottlePick(r, n) {
+  if (!(n > 0)) return -1;
+  return Math.min(n - 1, Math.floor(Math.min(Math.max(r, 0), 0.999999999) * n));
+}
+
+// Seats sit around the table clockwise from the top; seat i is at i * 360 / n degrees.
+// The bottle turns `turns` full circles and stops near that seat (within ±30% of a seat's width).
+export function bottleTurn(index, n, r2, turns = 5) {
+  const seat = 360 / n;
+  const off = (Math.min(Math.max(r2, 0), 0.999999) - 0.5) * 0.6 * seat;
+  return turns * 360 + ((index * seat + off) % 360 + 360) % 360;
 }

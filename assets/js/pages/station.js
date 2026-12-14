@@ -1,6 +1,6 @@
-// Stamp station: rotating signed code, team stamps, reward check.
-import { parseHash, unpackJSON, shopFromPublic, publicConfig, makeToken, verifyToken, unpackRedeem, stampLink, siteBase } from '../core/codes.js';
-import { windowOf, msLeftInWindow, CODE_WINDOW_MS, checkRedeem, stampsForSpend } from '../core/logic.js';
+// Stamp station: rotating signed code, team stamps, reward and prize check.
+import { parseHash, unpackJSON, shopFromPublic, publicConfig, makeToken, verifyToken, unpackRedeem, unpackSpin, spinSeed, stampLink, siteBase } from '../core/codes.js';
+import { windowOf, msLeftInWindow, CODE_WINDOW_MS, checkRedeem, stampsForSpend, pickWeighted, wheelHash, prizeStatus, prizeUntil } from '../core/logic.js';
 import { qrSVG } from '../core/qr.js';
 import { startScanner } from '../core/scan.js';
 import { pickLang, translator, LANGS } from '../core/i18n.js';
@@ -10,7 +10,7 @@ import { chime } from '../core/effects.js';
 
 const KEY = 'inkloop:station:v1';
 const root = document.getElementById('station');
-const bc = 'BroadcastChannel' in window ? new BroadcastChannel('inkloop') : null;
+const bc = 'BroadcastChannel' in window ? new BroadcastChannel('inkloop') : null; // internal channel name, kept so paired devices keep working
 const today = () => new Date().toISOString().slice(0, 10);
 const params = new URLSearchParams(location.search);
 
@@ -28,6 +28,7 @@ if (h.p) {
   history.replaceState(null, '', location.pathname + location.search);
 } else if (h.demo !== undefined || params.has('demo') || location.hash === '#demo') {
   if (!st || st.p.i !== DEMO_SHOP.id) pair(publicConfig(DEMO_SHOP), DEMO_SECRET);
+  else { st.p = publicConfig(DEMO_SHOP); save(); }
   history.replaceState(null, '', location.pathname);
 } else if (params.get('shop')) {
   try {
@@ -47,7 +48,7 @@ let stopScan = null;
 let link = '';
 
 if (!st) {
-  root.innerHTML = `<div class="st-empty"><h1>Stamp station</h1><p style="opacity:.8">Open this page from your Inkloop dashboard (Station → Pair a tablet), or scan the pairing code with this tablet.</p>
+  root.innerHTML = `<div class="st-empty"><h1>Stamp station</h1><p style="opacity:.8">Open this page from your digtialcards.online dashboard (Station → Pair a tablet), or scan the pairing code with this tablet.</p>
     <div class="row" style="justify-content:center;margin-top:1.4rem"><a class="btn btn-accent" href="?demo">Try the demo station</a><a class="btn" style="border-color:rgba(255,255,255,.4);color:#fff" href="../app/">Open the dashboard</a></div></div>`;
 } else {
   boot();
@@ -82,8 +83,8 @@ function boot() {
     <div class="st-multi"><button class="btn btn-ghost" data-n="1">+1</button><button class="btn btn-ghost" data-n="2">+2</button><button class="btn btn-ghost" data-n="3">+3</button></div>
     <div class="row" style="margin-top:.6rem;flex-wrap:nowrap"><input class="input" type="number" min="0" step="0.01" placeholder="Bill amount" data-amount><input class="input" type="number" min="1" step="1" value="${cfg.perVisit.mode === 'spend' ? cfg.perVisit.amount : 100}" title="Amount per stamp" data-per style="max-width:90px"><button class="btn btn-primary btn-sm" data-spend>Go</button></div>
     <p class="tiny muted" style="margin-top:.3rem">One stamp per amount in the small box.</p>
-    <h3>Check a card or reward</h3>
-    <p class="small muted">The customer shows the code on their card. Rewards and halfway gifts are checked and marked as used on this station.</p>
+    <h3>Check a card, reward or prize</h3>
+    <p class="small muted">The customer shows the code on their card or prize ticket. Rewards, halfway gifts and spin-the-wheel prizes are checked and marked as used on this station.</p>
     <button class="btn btn-accent btn-block" data-verify>📷 Scan customer card</button>
     <div data-result></div>
     <h3>Try it on this device</h3>
@@ -139,10 +140,37 @@ function boot() {
     refresh(true);
   }
 
+  // Spin-the-wheel prize: genuine stamp, still valid, not used here before, and the same slice the wheel gives.
+  async function verifySpin(sp) {
+    const box = $('[data-result]');
+    const wheel = cfg.games.wheel;
+    const bad = (msg) => { log(`Prize refused: ${msg}`); box.innerHTML = `<div class="st-result bad">✕ Not valid: ${esc(msg)}</div>`; };
+    if (!(await verifyToken(st.sec, cfg.id, sp.token))) return bad('the stamp on this prize is not from this shop');
+    if (!wheel.on || !wheel.slices.length) return bad('the prize wheel is switched off for this shop');
+    const status = prizeStatus(sp.token.w, Date.now(), wheel.valid);
+    if (status === 'expired') return bad(`this prize ran out on ${new Date(prizeUntil(sp.token.w, wheel.valid)).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}`);
+    if (status !== 'ok') return bad('the prize has a stamp time in the future');
+    if (sp.hash !== wheelHash(wheel.slices)) return bad('the prize is from an earlier version of your wheel; check the card with the owner');
+    const key = 'W' + sp.token.mac + sp.cid;
+    if (st.used.includes(key)) return bad('this prize was already used');
+    const [r1] = await spinSeed(sp.token.raw, sp.cid);
+    const idx = pickWeighted(r1, wheel.slices.map((x) => x.weight));
+    if (idx !== sp.idx || idx < 0) return bad('the prize on the card does not match the wheel');
+    const what = wheel.slices[idx].label;
+    st.used.push(key);
+    st.used = st.used.slice(-5000);
+    log(`Prize checked: ${what}`);
+    box.innerHTML = `<div class="st-result ok">✓ Valid prize. Give: <b>${esc(what)}</b></div>`;
+    chime();
+  }
+
   async function verify(text) {
     const box = $('[data-result]');
-    const payload = unpackRedeem(String(text).replace(/^IL2:/, ''));
-    if (!payload) { box.innerHTML = '<div class="st-result bad">That is not an Inkloop card code.</div>'; return; }
+    const code = String(text).replace(/^IL2:/, '');
+    const sp = unpackSpin(code);
+    if (sp) return verifySpin(sp);
+    const payload = unpackRedeem(code);
+    if (!payload) { box.innerHTML = '<div class="st-result bad">That is not a digtialcards.online card code.</div>'; return; }
     const valid = [];
     for (const tk of payload.tokens) if (await verifyToken(st.sec, cfg.id, tk)) valid.push(tk);
     const forged = payload.tokens.length - valid.length;

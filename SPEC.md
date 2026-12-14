@@ -1,6 +1,6 @@
-# Inkloop: decoded feature spec
+# digtialcards.online: decoded feature spec
 
-Inkloop is a clean-room rebuild of the *behaviour* of a digital stamp-card product
+digtialcards.online (formerly Inkloop) is a clean-room rebuild of the *behaviour* of a digital stamp-card product
 (reference: regularcards.com, analysed 13 Dec 2026). No code, images, copy or
 branding from the reference were reused. This file is the spec the code was
 written from.
@@ -34,7 +34,7 @@ Status column: **Built** = works in the static GitHub Pages version.
 
 ### Card and signup
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | Wallet card | One design shown in Apple Wallet and Google Wallet; updates reach phones within minutes | O (E1, E2) | Web card (installable page) now; real passes later | Built / Backend |
 | Web card fallback | Without a Wallet the card can live on the home screen as an icon | O (E1, E2) | `card/` page, state in device storage plus URL backup | Built |
@@ -48,7 +48,7 @@ Status column: **Built** = works in the static GitHub Pages version.
 
 ### Stamping
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | Stamp station | Web app on any old tablet or phone; signed in once; add to home screen | O (E1) | `station/` page, paired by link | Built |
 | Rotating code | New code every 20 s; photos and screenshots of it expire | O (E1, E2) | HMAC-signed 20 s window tokens | Built |
@@ -62,16 +62,17 @@ Status column: **Built** = works in the static GitHub Pages version.
 
 ### Rewards
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | Halfway bonus | Small gift at a chosen stamp (e.g. 5 of 10), visible on card, notification, team ticks it off once per card | O (E1, E2) | `applyStamps()` emits `halfway` | Built |
 | Reward studio | Finish (gold, holo, metal, brand, own colour); effect (stamp rain, confetti, fireworks, sparkle, burst); finale (flip, spin, rays); redeem ticket (3 styles); headline and message with `{name}`, `{visits}`, `{reward}`; intensity; sound; background; thank-you stamps on the next card | O (E1, E2) | `core/effects.js`, `app/` → Rewards | Built |
 | Swipe to redeem | Live ticket whose pattern moves, so screenshots don't work | O (E1) | Swipe + live ticket + verifiable redeem QR | Built |
-| Surprise reward | Prize wheel, scratch card, gift box or card draw with visible odds | O (E2) | Not in v1 | Planned |
+| Surprise reward | Prize wheel, scratch card, gift box or card draw with visible odds | O (E2) | Spin the wheel after every stamp, odds shown, prize checked at the station (`packSpin()`, `spinSeed()`) | Built (wheel) |
+| Table game | Bottle spin: names around the table, the bottle picks who pays the bill or sings a song | New | `games/`, `bottlePick()` | Built |
 
 ### Bringing customers back
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | Win-back autopilot | Triggers when a customer is away 50 % longer than their own rhythm; one message with a small incentive | O (E1) | `riskStatus()`, `winBackCandidates()` | Logic built; sending = Backend |
 | Marketing cap | At most one marketing message per customer per week | O (E1, E2) | `marketingAllowed()` | Built |
@@ -88,15 +89,15 @@ Status column: **Built** = works in the static GitHub Pages version.
 
 ### Programs
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | 10-session passes | Prepaid packs that count down | O (E1, E2) | `program.type = "pass"` | Built (card) |
-| VIP levels | Up to 5 levels by visits, full cards, spend or streak, each with a perk | O (E2) | `vipLevel()` | Built |
+| Membership levels | Up to 5 levels by visits, each with a perk; Bronze, Silver, Gold, Platinum, Diamond by default, shown on the customer's card | O (E2) | `vipLevel()`, `VIP_LEVELS` | Built (by visits) |
 | Visit streaks | Weekly streak earns bonus stamps | O (E2) | `weeklyStreak()` | Built |
 
 ### Dashboard, team, locations
 
-| Feature | Behaviour | Label | Inkloop | Status |
+| Feature | Behaviour | Label | Here | Status |
 |---|---|---|---|---|
 | Overview | Brought back (€), customers back, active cards, return rate; visits per week (all vs brought back); at-risk list with one-click win back; live activity; revenue per automation | O (E1, E4) | `app/` → Overview, computed from data | Built (demo data) |
 | Customers | Name, visits, rhythm, last visit, value, status (Regular, At risk, New) | O (E1) | `app/` → Customers | Built |
@@ -113,7 +114,7 @@ Status column: **Built** = works in the static GitHub Pages version.
 Three tiers (entry, recommended, multi-location), yearly billing ~20 % cheaper,
 30-day trial without card, multi-location tier includes 5 locations with
 cheaper per-location prices at higher counts, entry tier capped at 300 active
-customers (O, E3). Inkloop's prices are placeholders in `assets/js/config.js`.
+customers (O, E3). Our prices are placeholders in `assets/js/config.js`.
 
 ## 3. Rules decoded
 
@@ -129,7 +130,7 @@ customers (O, E3). Inkloop's prices are placeholders in `assets/js/config.js`.
 | Endowed progress | 2 stamps free on an 11-field card | O | industry playbook (E1) |
 | Trial end | card keeps running 5 days, then pauses; data kept 12 months | O | E3 |
 
-## 4. Inkloop's stamp token design (new, not decoded)
+## 4. Stamp token design (new, not decoded)
 
 The static version has no server, so stamps are proven with signed tokens:
 
@@ -150,6 +151,22 @@ flags  = bit0 team-issued (bypasses cooldown)
   the total, and records the MACs so the same stamps can't be redeemed twice.
 - Limits: the redeemed list lives on one station device; customer-level
   analytics need the backend.
+
+### Spin-the-wheel prizes
+
+```
+spin   = SHA-256(token_bytes | card_id(6) | "spin")
+slice  = weighted pick with uint32(spin[0..4]) / 2^32 over the slice chances
+ticket = ver(3) | 'W' | slice(1) | wheel_hash(2) | token(16) | card_id(6)   → 27 bytes, shown as "IL2:<base64url>"
+```
+
+- A stamped visit leaves one spin offer on the card. The card id is random per
+  card, so customers in the same 20 s window get independent spins, and the
+  same card can never re-roll the same stamp.
+- The station checks the token's MAC, that the prize is still within its valid
+  time, that the wheel fingerprint matches its own wheel, works the slice out
+  again, and records `W + mac + card_id` so a prize works once per station.
+- The wheel's slice sizes equal the chances; the odds are listed under it.
 
 ## 5. Unknowns
 

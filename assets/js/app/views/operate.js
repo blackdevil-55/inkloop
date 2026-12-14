@@ -185,13 +185,13 @@ export function settings(el) {
         if (!data.shops) throw new Error('not a backup');
         localStorage.setItem('inkloop:owner:v1', JSON.stringify(data));
         location.reload();
-      } catch { toast('That file is not an Inkloop backup'); }
+      } catch { toast('That file is not a digtialcards.online backup'); }
     }
   });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button');
     if (!b) return;
-    if (b.hasAttribute('data-backup')) download(`inkloop-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S.all()), 'application/json');
+    if (b.hasAttribute('data-backup')) download(`digtialcards-backup-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(S.all()), 'application/json');
     if (b.hasAttribute('data-rekey')) { S.updateShop({ secret: newSecret() }, true); toast('New key made. Pair your stations again.'); }
     if (b.hasAttribute('data-resetdemo')) { S.resetDemo(); toast('Demo shop reset'); }
     if (b.dataset.delshop) {

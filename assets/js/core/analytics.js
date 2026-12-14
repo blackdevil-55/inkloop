@@ -1,11 +1,9 @@
 // Dashboard numbers, computed from customer and message records.
 import { DAY, visitRhythmDays, customerStatus, vipLevel, lift } from './logic.js';
+import { VIP_LEVELS } from '../config.js';
 
-export const VIP_DEFAULT = [
-  { name: 'Bronze', min: 0, perk: '', color: '#B0793F' },
-  { name: 'Silver', min: 10, perk: '5% off every visit', color: '#8E99A8' },
-  { name: 'Gold', min: 25, perk: '10% off every visit', color: '#D4A72C' },
-];
+// Bronze, Silver, Gold, Platinum, Diamond (see config.js).
+export const VIP_DEFAULT = VIP_LEVELS;
 
 export function enrich(customers, now, { fallbackDays = 14, vip = VIP_DEFAULT } = {}) {
   return customers.map((c) => {

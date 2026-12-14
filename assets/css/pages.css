@@ -99,3 +99,48 @@ body.station { background: var(--ink); color: var(--paper); min-height: 100vh; m
 .st-empty h1 { color: var(--paper); }
 
 body.embedded .cp-wrap { padding-top: 46px; }
+
+/* Membership level panel on the card page */
+.cp-level { display: grid; grid-template-columns: auto 1fr; gap: .2rem .8rem; align-items: center; margin-top: 12px; padding: .8rem .95rem; border-radius: 16px; background: var(--surface); border: 1.5px solid var(--lv, #D4A72C); }
+.cp-level-gem { width: 38px; height: 38px; border-radius: 12px; display: grid; place-items: center; font-size: 1.15rem; color: #fff; background: linear-gradient(135deg, var(--lv, #D4A72C), color-mix(in srgb, var(--lv, #D4A72C) 55%, #fff)); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); grid-row: span 2; }
+.cp-level-text { display: grid; gap: .1rem; line-height: 1.3; }
+.cp-level-bar { grid-column: 2; height: 7px; border-radius: 999px; background: var(--paper-2); overflow: hidden; }
+.cp-level-bar span { display: block; height: 100%; border-radius: inherit; background: var(--lv, #D4A72C); }
+
+/* Spin offer and won prizes */
+.cp-banner.spin { background: linear-gradient(135deg, #1B2540, #3A2A6E); color: #fff; }
+.cp-banner.spin .btn-accent { justify-self: center; }
+.cp-prizes { margin-top: 14px; display: grid; gap: .5rem; }
+.cp-prize { display: flex; align-items: center; justify-content: space-between; gap: .7rem; padding: .7rem .85rem; border-radius: 14px; background: #FFF4D6; border: 1.5px dashed #E2B13C; }
+.btn.confirm { background: var(--accent); border-color: var(--accent); }
+
+/* Prize wheel */
+.wheel-stage { position: relative; width: min(300px, 80vw); aspect-ratio: 1; margin: .4rem auto .6rem; }
+.wheel-rot { position: absolute; inset: 0; transform-origin: 50% 50%; will-change: transform; }
+.wheel-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 8px 18px rgba(27, 37, 64, .25)); }
+.wheel-pointer { position: absolute; left: 50%; top: -6px; width: 34px; transform: translateX(-50%); z-index: 2; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .3)); }
+.wheel-odds { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: .3rem .9rem; font-size: .84rem; }
+.wheel-odds li { display: flex; align-items: center; gap: .45rem; }
+.wheel-odds i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.wheel-odds span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wheel-won { text-align: center; animation: fade .3s ease; }
+.wheel-won h3 { font-size: 1.5rem; margin: .2rem 0; }
+
+/* Games page: bottle spin */
+.game-head { text-align: center; margin: 4px 0 12px; }
+.game-head h1 { font-size: 2rem; margin: 0 0 .2rem; }
+.game-head p { margin: 0; }
+.bottle-table { --felt: #1F6B45; position: relative; width: min(100%, 380px); aspect-ratio: 1; margin: 8px auto 10px; border-radius: 50%; background: radial-gradient(circle at 50% 45%, color-mix(in srgb, var(--felt) 70%, #fff) 0, var(--felt) 62%, color-mix(in srgb, var(--felt) 70%, #000) 100%); box-shadow: inset 0 0 0 10px #8A5A33, inset 0 0 0 13px #5E3A1F, 0 14px 30px rgba(27, 37, 64, .25); }
+.bottle-seats { position: absolute; inset: 0; }
+.seat { position: absolute; transform: translate(-50%, -50%); max-width: 30%; padding: .28rem .6rem; border-radius: 999px; background: var(--surface); color: var(--ink); font-weight: 800; font-size: .8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 2px 6px rgba(0, 0, 0, .25); transition: transform .3s, background .3s, color .3s; }
+.seat.picked { background: var(--accent); color: #fff; transform: translate(-50%, -50%) scale(1.18); z-index: 2; }
+.bottle-spin { position: absolute; left: 50%; top: 50%; width: 24%; height: 58%; transform: translate(-50%, -50%); background: none; border: 0; padding: 0; cursor: pointer; }
+.bottle-spin:disabled { cursor: default; opacity: .9; }
+.bottle-rot { display: block; width: 100%; height: 100%; transform-origin: 50% 50%; will-change: transform; }
+.bottle-svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 6px 8px rgba(0, 0, 0, .35)); }
+.game-result { min-height: 2.2rem; text-align: center; font-family: var(--font-display); font-size: 1.45rem; margin: 2px 0 8px; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; }
+.game-result.show { opacity: 1; transform: none; }
+.game-box { margin-top: 16px; padding: 1rem; border-radius: 16px; background: var(--surface); border: 1px solid var(--line); }
+.game-box h3 { font-size: 1.1rem; margin: 0 0 .6rem; }
+.game-add .input { flex: 1; }
+.chip.dare::first-letter { text-transform: uppercase; }

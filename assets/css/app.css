@@ -1,4 +1,4 @@
-/* Inkloop owner app */
+/* digtialcards.online owner app */
 body.app { background: #F3EEE3; }
 .app-shell { display: grid; grid-template-columns: 236px 1fr; min-height: 100vh; }
 .side { background: var(--ink); color: #E8EAF2; padding: 16px 12px; position: sticky; top: 0; height: 100vh; overflow: auto; display: flex; flex-direction: column; gap: 4px; }

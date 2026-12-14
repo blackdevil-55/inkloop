@@ -131,7 +131,7 @@ async function panel(shop, o, w, h) {
   s += `<rect x="${qx + qrMm / 2 - lw / 2}" y="${qy + qrMm + pad - lu}" width="${lw}" height="${8 * lu}" rx="${4 * lu}" fill="${accent}"/>`;
   s += `<text x="${qx + qrMm / 2}" y="${qy + qrMm + pad + 4.6 * lu}" font-family="${font}" font-size="${4 * lu}" font-weight="800" fill="${readableOn(accent)}" text-anchor="middle">${esc(scanLabel)}</text>`;
   s += text.svg;
-  if (shop.branding !== false) s += `<text x="${w / 2}" y="${h - 4}" font-family="${font}" font-size="2.6" fill="${tc}" opacity=".55" text-anchor="middle">powered by Inkloop</text>`;
+  if (shop.branding !== false) s += `<text x="${w / 2}" y="${h - 4}" font-family="${font}" font-size="2.6" fill="${tc}" opacity=".55" text-anchor="middle">powered by digtialcards.online</text>`;
   return { svg: s, qrMm };
 }
 

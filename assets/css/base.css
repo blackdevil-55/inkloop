@@ -1,5 +1,5 @@
-/* Inkloop shared styles: tokens, controls, wallet card, stamps. */
-@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..700&family=Figtree:wght@400;500;600;700;800&display=swap');
+/* digtialcards.online shared styles: tokens, controls, wallet card, stamps. */
+@import url('https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..700&family=Figtree:wght@400;500;600;700;800&family=Noto+Sans+Telugu:wght@400;600;700;800&family=Noto+Sans+Devanagari:wght@400;600;700;800&display=swap');
 
 :root {
   --paper: #F7F2E8; --paper-2: #EFE6D3; --surface: #FFFDF8; --ink: #1B2540; --ink-2: #3A4562;
@@ -8,8 +8,8 @@
   --radius: 14px; --radius-lg: 22px;
   --shadow: 0 1px 0 rgba(27, 37, 64, .05), 0 12px 32px -14px rgba(27, 37, 64, .28);
   --shadow-lg: 0 2px 0 rgba(27, 37, 64, .05), 0 30px 60px -24px rgba(27, 37, 64, .45);
-  --font-display: 'Fraunces', Georgia, 'Times New Roman', serif;
-  --font-body: 'Figtree', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Fraunces', 'Noto Sans Telugu', 'Noto Sans Devanagari', Georgia, 'Times New Roman', serif;
+  --font-body: 'Figtree', 'Noto Sans Telugu', 'Noto Sans Devanagari', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color-scheme: light;
 }
 
@@ -157,3 +157,8 @@ input[type='range'] { width: 100%; accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* Wordmark: the web ending of the name in the accent colour */
+.tld { color: var(--accent); font-weight: inherit; }
+/* Membership level on the wallet card */
+.wcard-level { display: inline-block; margin-left: .35rem; padding: .08rem .5rem; border-radius: 999px; background: var(--lv, #D4A72C); color: #fff; font-weight: 800; letter-spacing: .02em; text-shadow: 0 1px 1px rgba(0, 0, 0, .25); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }

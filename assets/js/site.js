@@ -6,11 +6,12 @@ import { walletCardHTML } from './core/card.js';
 import { SYMBOLS, SYMBOL_NAMES } from './core/stamp.js';
 import { qrSVG } from './core/qr.js';
 import { makeToken, stampLink, joinLink, siteBase } from './core/codes.js';
-import { windowOf, msLeftInWindow, CODE_WINDOW_MS, roi, chainMonthly } from './core/logic.js';
+import { windowOf, msLeftInWindow, CODE_WINDOW_MS, roi, chainMonthly, pickWeighted, wheelTurn } from './core/logic.js';
 import { playEffect, chime, EFFECTS } from './core/effects.js';
 import { generateDemo } from './core/demo.js';
 import { enrich, kpis } from './core/analytics.js';
 import { money, num } from './core/format.js';
+import { wheelSVG, wheelPointerSVG, bottleSVG } from './core/wheel.js';
 
 const $ = (s) => document.querySelector(s);
 const base = siteBase();
@@ -224,3 +225,32 @@ document.querySelectorAll('[data-bill]').forEach((b) => b.addEventListener('clic
 }));
 $('#cur').addEventListener('change', (e) => { cur = e.target.value; drawPlans(); drawCalcs(); });
 ['#r-c', '#r-a', '#r-p', '#l-n'].forEach((id) => $(id).addEventListener('input', drawCalcs));
+
+// Games section: a prize wheel to try, and a bottle-spin table.
+(() => {
+  const stage = document.getElementById('site-wheel');
+  const btn = document.getElementById('site-spin');
+  const out = document.getElementById('site-spin-out');
+  if (!stage || !btn) return;
+  const slices = DEMO_SHOP.programs.games.wheel.slices;
+  const weights = slices.map((x) => x.weight);
+  stage.innerHTML = `<div class="wheel-rot" data-rot>${wheelSVG(slices)}</div>${wheelPointerSVG}`;
+  const rot = stage.querySelector('[data-rot]');
+  let angle = 0;
+  btn.addEventListener('click', () => {
+    const r = crypto.getRandomValues(new Uint32Array(2));
+    const idx = pickWeighted(r[0] / 2 ** 32, weights);
+    if (idx < 0) return;
+    angle = angle - (((angle % 360) + 360) % 360) + wheelTurn(weights, idx, r[1] / 2 ** 32);
+    btn.disabled = true;
+    out.textContent = '';
+    rot.style.transition = 'transform 4.2s cubic-bezier(.12,.66,.1,1)';
+    requestAnimationFrame(() => { rot.style.transform = `rotate(${angle.toFixed(2)}deg)`; });
+    setTimeout(() => { btn.disabled = false; out.textContent = `You won: ${slices[idx].label}`; }, 4300);
+  });
+  const table = document.getElementById('site-bottle');
+  if (table) {
+    const names = ['Priya', 'Ravi', 'Sneha', 'Kiran', 'Anil'];
+    table.innerHTML = `<div class="bottle-seats">${names.map((n, i) => { const a = (i * 2 * Math.PI) / names.length; return `<div class="seat ${i === 1 ? 'picked' : ''}" style="left:${(50 + 41 * Math.sin(a)).toFixed(2)}%;top:${(50 - 41 * Math.cos(a)).toFixed(2)}%">${n}</div>`; }).join('')}</div><div class="bottle-spin" style="cursor:default"><span class="bottle-rot" style="transform:rotate(72deg)">${bottleSVG}</span></div>`;
+  }
+})();

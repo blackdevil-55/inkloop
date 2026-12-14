@@ -1,4 +1,4 @@
-/* Inkloop website */
+/* digtialcards.online website */
 .wrap { width: min(1180px, 100% - 40px); margin: 0 auto; }
 section { padding: 96px 0; position: relative; }
 .section-head { max-width: 720px; margin-bottom: 44px; }
@@ -202,4 +202,21 @@ footer a:hover { text-decoration: underline; }
   .designer .stage { padding: 16px; min-height: 0; }
   #mini-card, #reward-card { width: 100% !important; }
   .hero-art .wcard { width: 290px; }
+}
+
+/* Games section */
+.games-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 22px; }
+.game-card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); padding: 24px; display: grid; gap: .7rem; align-content: start; }
+.game-card h3 { font-family: var(--font-body); font-weight: 800; font-size: 1.3rem; margin: .4rem 0 0; }
+.game-card p { color: var(--ink-2); margin: 0; }
+.game-card > .btn { justify-self: start; }
+.game-card .wheel-stage { width: min(260px, 70vw); margin: 0 auto; }
+.site-bottle { width: min(260px, 70vw); margin: 0 auto; }
+@media (max-width: 760px) { .games-grid { grid-template-columns: 1fr; } }
+
+/* The longer name: keep the header on one line on small phones */
+@media (max-width: 480px) {
+  .nav .wrap { gap: .7rem; }
+  .brand { font-size: 1.1rem; gap: .4rem; }
+  .brand img { width: 28px; height: 28px; }
 }

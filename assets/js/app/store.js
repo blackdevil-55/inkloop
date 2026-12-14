@@ -1,13 +1,12 @@
 // Owner app state, kept in this browser. The demo shop's customers are generated
 // fresh from a fixed seed; anything you do on top is saved as an overlay.
 import { newSecret, randomId } from '../core/codes.js';
-import { shopFromIndustry, industry } from '../config.js';
+import { shopFromIndustry, industry, defaultPrograms, defaultWheel, VIP_LEVELS, VIP_LEVELS_V1 } from '../config.js';
 import { DEMO_SHOP, DEMO_SECRET } from '../core/demo-shop.js';
 import { generateDemo, STAFF } from '../core/demo.js';
-import { VIP_DEFAULT } from '../core/analytics.js';
 import { DAY } from '../core/logic.js';
 
-const KEY = 'inkloop:owner:v1';
+const KEY = 'inkloop:owner:v1'; // internal storage key, kept so saved shops stay
 export const bc = 'BroadcastChannel' in window ? new BroadcastChannel('inkloop') : null;
 
 export const PERMS = { stamp: 'Stamp', redeem: 'Redeem rewards', bonus: 'Bonus stamps', cooldown: 'Override cooldown', passes: 'Sell passes', customers: 'See customers', stats: 'See stats', feedback: 'Read feedback' };
@@ -34,9 +33,17 @@ function withDefaults(s) {
       nearby: { on: false, text: 'You’re nearby! {toGo} more stamps to {reward}.' },
       weather: { on: false, rules: [{ kind: 'rain', when: 'tomorrow', hour: 9, text: 'Rain tomorrow? Come in, stay dry, and take a bonus stamp.' }] },
     },
-    programs: { vip: { on: true, levels: VIP_DEFAULT.map((l) => ({ ...l })) }, pass: { on: false, size: 10, price: 0, name: '10-visit pass' }, streak: { on: false, weeks: 3, bonus: 1 } },
+    programs: defaultPrograms(s.industry),
     ...s,
   };
+}
+
+// Shops saved by an earlier version: add the games, and move untouched default levels to Bronze…Diamond.
+function upgrade(s) {
+  const P = s.programs || (s.programs = defaultPrograms(s.industry));
+  if (!P.games) P.games = { wheel: defaultWheel(s.industry), bottle: { on: true } };
+  if (P.vip && JSON.stringify(P.vip.levels) === JSON.stringify(VIP_LEVELS_V1)) P.vip.levels = VIP_LEVELS.map((l) => ({ ...l }));
+  return s;
 }
 
 function seed() {
@@ -56,7 +63,7 @@ function seed() {
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
-    if (s && s.shops && s.shops[s.activeId]) return s;
+    if (s && s.shops && s.shops[s.activeId]) { Object.values(s.shops).forEach(upgrade); return s; }
   } catch { /* fresh start */ }
   return seed();
 }

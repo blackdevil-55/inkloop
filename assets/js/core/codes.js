@@ -1,6 +1,6 @@
 // Signed stamp tokens and compact links. See SPEC.md section 4.
 // Uses WebCrypto (browsers on https, and Node 20+).
-import { DEFAULT_REWARD_STUDIO } from '../config.js';
+import { DEFAULT_REWARD_STUDIO, VIP_LEVELS } from '../config.js';
 
 const enc = new TextEncoder();
 const dec = new TextDecoder();
@@ -94,6 +94,22 @@ export function unpackRedeem(str) {
   } catch { return null; }
 }
 
+// Membership levels travel only when they differ from the default five (0 = levels switched off).
+function vipPublic(vip) {
+  if (!vip) return undefined;
+  if (vip.on === false) return 0;
+  const lv = (vip.levels || []).map((l) => [l.name, l.min, l.perk || '', l.color || '']);
+  return JSON.stringify(lv) === JSON.stringify(VIP_LEVELS.map((l) => [l.name, l.min, l.perk, l.color])) ? undefined : lv;
+}
+
+// Games: [wheel ? [validHours, [[label, weight], …]] : 0, bottle ? 1 : 0]; left out when both are off.
+function gamesPublic(g) {
+  if (!g) return undefined;
+  const w = g.wheel && g.wheel.on && g.wheel.slices && g.wheel.slices.length ? [g.wheel.valid, g.wheel.slices.map((x) => [x.label, x.weight])] : 0;
+  const b = g.bottle && g.bottle.on ? 1 : 0;
+  return w || b ? [w, b] : undefined;
+}
+
 // What the customer's phone needs to know about a shop, with short keys and
 // defaults left out so the QR codes stay small. Images travel only as https links.
 const DEF = { sh: 'symbol', sp: 'round', st: 'inked', ls: 'gift', w: 1, ty: 1, cd: 4, b: 1, pv: 0 };
@@ -112,6 +128,9 @@ export function publicConfig(shop, { lite = false } = {}) {
     l: httpsOnly(shop.logo), b: shop.branding ? 1 : 0,
     rs: [s.finish, s.effect, s.finale, s.ticket, s.headline === SDEF.headline ? 0 : s.headline, s.message === SDEF.message ? 0 : s.message, s.intensity, s.sound ? 1 : 0],
     pv: shop.perVisit && shop.perVisit.mode !== 'visit' ? [shop.perVisit.mode, shop.perVisit.amount] : 0,
+    // An owner's shop keeps these under programs; a config read back from a link has them at the top.
+    v: vipPublic(shop.programs ? shop.programs.vip : shop.vip),
+    g: gamesPublic(shop.programs ? shop.programs.games : shop.games),
   };
   if (!lite) o.pg = [shop.page.headline, shop.page.text, shop.page.hours, shop.page.address, shop.page.instagram];
   else o.z = 1; // station links change every 20 s: the signup texts ride on the poster link only
@@ -138,8 +157,56 @@ export function shopFromPublic(p) {
       headline: rs[4] || SDEF.headline, message: rs[5] || SDEF.message, intensity: rs[6] || SDEF.intensity, sound: rs[7] !== 0,
     },
     perVisit: v('pv') ? { mode: p.pv[0], amount: p.pv[1] } : { mode: 'visit', amount: 0 },
+    vip: p.v === 0 ? { on: false, levels: [] }
+      : { on: true, levels: Array.isArray(p.v) ? p.v.map(([name, min, perk, color]) => ({ name, min, perk, color })) : VIP_LEVELS.map((l) => ({ ...l })) },
+    games: {
+      wheel: Array.isArray(p.g) && p.g[0] ? { on: true, valid: p.g[0][0], slices: p.g[0][1].map(([label, weight]) => ({ label, weight })) } : { on: false, valid: 0, slices: [] },
+      bottle: { on: !!(Array.isArray(p.g) && p.g[1]) },
+    },
   };
 }
+
+// Spin-the-wheel prize shown by the card: ver(3) | 'W' | slice | wheel hash(2) | stamp token(16) | card id(6).
+// The station checks the token's signature and works the slice out again from the token and card id.
+export function packSpin({ raw, cid, idx, hash }) {
+  const tok = unb64u(raw);
+  const id = unb64u(cid);
+  if (tok.length !== 16 || id.length !== 6) throw new Error('bad spin');
+  const b = new Uint8Array(27);
+  b[0] = 3;
+  b[1] = 87; // 'W'
+  b[2] = idx & 255;
+  b[3] = (hash >> 8) & 255;
+  b[4] = hash & 255;
+  b.set(tok, 5);
+  b.set(id, 21);
+  return b64u(b);
+}
+
+export function unpackSpin(str) {
+  try {
+    const b = unb64u(str);
+    if (b.length !== 27 || b[0] !== 3 || b[1] !== 87) return null;
+    const tb = b.slice(5, 21);
+    const token = tokenFromBytes(tb, b64u(tb));
+    if (!token) return null;
+    return { idx: b[2], hash: (b[3] << 8) | b[4], token, cid: b64u(b.slice(21, 27)) };
+  } catch { return null; }
+}
+
+// Two numbers in [0, 1) from a stamp token and a card id: which slice, and where in it the wheel stops.
+export async function spinSeed(raw, cid) {
+  const tok = unb64u(raw);
+  const id = unb64u(cid);
+  const data = new Uint8Array(tok.length + id.length + 4);
+  data.set(tok, 0);
+  data.set(id, tok.length);
+  data.set(enc.encode('spin'), tok.length + id.length);
+  const h = new DataView(await crypto.subtle.digest('SHA-256', data));
+  return [h.getUint32(0) / 2 ** 32, h.getUint32(4) / 2 ** 32];
+}
+
+export const newCardId = () => randomId(6);
 
 // Links. `base` is the site root URL (ends with /).
 export const joinLink = (base, shop) => `${base}card/#j=${packJSON(publicConfig(shop))}`;
@@ -161,6 +228,6 @@ export function siteBase(loc = location) {
   u.hash = '';
   u.search = '';
   const path = u.pathname.replace(/[^/]*$/, '');
-  const root = /\/(app|card|station)\/$/.test(path) ? path.replace(/(app|card|station)\/$/, '') : path;
+  const root = /\/(app|card|station|games)\/$/.test(path) ? path.replace(/(app|card|station|games)\/$/, '') : path;
   return u.origin + root;
 }
